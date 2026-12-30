@@ -1,0 +1,245 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Backseat</title>
+<link rel="stylesheet" href="/web/shared.css">
+<style>
+  body { background: #101b2e; min-height: 100vh; }
+  header { height: 58px; background: var(--moquette); background-size: 44px; display: flex; align-items: stretch; }
+  header h1 { background: #101b2e; font: 700 30px/58px "Barlow Condensed", sans-serif; padding: 0 22px 0 28px; border-radius: 0 0 26px 0; }
+  main { max-width: 1120px; margin: 0 auto; padding: 26px 28px 60px; display: grid; grid-template-columns: 380px 1fr; gap: 20px 48px; align-items: start; }
+  h2 { font: 700 23px/28px "Barlow Condensed", sans-serif; margin-bottom: 8px; }
+  section + section { margin-top: 30px; }
+  p, label { color: var(--soft); }
+  p b { color: var(--text); font-weight: 700; }
+  .row { display: flex; gap: 8px; margin-top: 10px; }
+  input[type=text] { flex: 1; min-width: 0; height: 40px; padding: 0 12px; border: 1px solid #40557e; border-radius: 5px; background: #0a1322; color: var(--text); font: inherit; }
+  button, select { height: 40px; padding: 0 16px; border: 0; border-radius: 5px; background: var(--seat); color: #fff; font: 700 15px Barlow, sans-serif; cursor: pointer; white-space: nowrap; }
+  button:hover { background: #3659bd; }
+  button.main { background: var(--rail); color: #15233a; }
+  button.main:hover { background: #ffde70; }
+  button.small { height: 30px; padding: 0 11px; font-size: 14px; background: #22345a; }
+  button.small:hover { background: #30477a; }
+  :focus-visible { outline: 3px solid var(--rail); outline-offset: 2px; }
+  .state { display: flex; gap: 10px; align-items: baseline; }
+  .state::before { content: ""; flex: none; width: 11px; height: 11px; border-radius: 50%; background: #60739a; }
+  .state.good::before { background: var(--mint); }
+  .state.warn::before { background: var(--rail); }
+  details { margin-top: 30px; border-top: 1px solid #22345a; padding-top: 16px; }
+  summary { font: 700 20px/28px "Barlow Condensed", sans-serif; color: var(--soft); cursor: pointer; }
+  details[open] summary { margin-bottom: 14px; }
+  button.quiet { background: #22345a; }
+  button.quiet:hover { background: #30477a; }
+  #kill { width: 100%; height: 58px; font-size: 19px; }
+  #kill.live { background: var(--coral); color: #15233a; }
+  table { width: 100%; border-collapse: collapse; }
+  td { padding: 6px 0; border-bottom: 1px solid #22345a; }
+  td:last-child:not(.when) { text-align: right; }
+  td label { display: flex; gap: 11px; align-items: center; color: var(--text); cursor: pointer; }
+  input[type=checkbox] { width: 19px; height: 19px; accent-color: var(--rail); }
+  .when { color: var(--soft); padding-top: 18px; }
+  .risk { color: var(--coral); font-size: 14px; }
+  #riders { max-height: 330px; overflow: auto; }
+  .dot { display: inline-block; width: 13px; height: 13px; border-radius: 50%; margin-right: 9px; vertical-align: -1px; }
+  .num { font-variant-numeric: tabular-nums; color: var(--soft); }
+  #note { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: #fff; color: #15233a; padding: 10px 18px; border-radius: 6px; font-weight: 700; }
+  [hidden] { display: none !important; }
+  .fine { font-size: 14px; margin-top: 10px; }
+  #setup { background: var(--glass); border-bottom: 1px solid #22345a; padding: 26px 28px 28px; }
+  #setup > div { max-width: 1064px; margin: 0 auto; }
+  #setup h2 { font-size: 30px; line-height: 36px; }
+  #setup ol { margin: 14px 0 0; padding-left: 22px; color: var(--soft); }
+  #setup li { margin-top: 6px; }
+  #setup b { color: var(--text); }
+  #setup .row { margin-top: 16px; max-width: 760px; }
+  #subar { height: 12px; margin-top: 18px; max-width: 760px; border-radius: 6px; background: #0a1322; overflow: hidden; }
+  #subar div { height: 100%; background: var(--rail); border-radius: 6px; transition: width .2s; }
+  #suerror { color: var(--coral); margin-top: 14px; }
+  @media (max-width: 860px) { main { grid-template-columns: 1fr; } }
+</style>
+<header><h1>Backseat</h1></header>
+<div id="setup" hidden>
+  <div>
+    <h2 id="sutitle"></h2>
+    <p id="sutext"></p>
+    <ol id="susteps" hidden>
+      <li>Start ETS2. Press OK on the message about advanced SDK features.</li>
+      <li>Before you load your profile, open <b>Mod Manager</b>, double-click <b>Backseat</b> to turn it on, and confirm.</li>
+      <li>Drive a coach. Viewers type <b>!board</b> to get a seat.</li>
+    </ol>
+    <form class="row" id="sufolder" hidden><input type="text" id="folder" placeholder="C:\...\steamapps\common\Euro Truck Simulator 2" aria-label="ETS2 folder" autocomplete="off" spellcheck="false"><button>Use this folder</button></form>
+    <div id="subar" role="progressbar" aria-label="Installing" hidden><div></div></div>
+    <p id="suerror" role="alert" hidden></p>
+    <div class="row" id="subuttons"><button class="main" id="install"></button></div>
+  </div>
+</div>
+<main>
+  <div>
+    <section>
+      <h2>Game</h2>
+      <p class="state" id="game"></p>
+    </section>
+    <section>
+      <h2>Twitch chat</h2>
+      <p class="state" id="tw"></p>
+      <form class="row" id="join"><input type="text" id="channel" placeholder="your channel name" aria-label="Twitch channel name" autocomplete="off" spellcheck="false"><button>Join chat</button></form>
+    </section>
+    <section id="obs">
+      <h2>OBS overlay</h2>
+      <p>Drag the overlay file into OBS. It works no matter whether OBS or the game starts first.</p>
+      <div class="row"><button id="overlayfile">Show the overlay file</button></div>
+      <p class="fine">If dragging doesn't work, add a browser source, tick Local file and pick it. Size 760 x 344.</p>
+    </section>
+  </div>
+  <div>
+    <section>
+      <h2>Screams</h2>
+      <p>Passengers type !scream to play the game's own passenger scream. It never touches your driving.</p>
+      <div class="row"><button id="screams"></button><button class="quiet" id="tryscream">Try it</button></div>
+    </section>
+    <section>
+      <h2 id="aboard"></h2>
+      <p id="empty">Nobody yet. Viewers type !board in chat to get a seat.</p>
+      <div id="riders"><table id="list"></table></div>
+    </section>
+    <details>
+      <summary>Pranks (optional)</summary>
+      <button id="kill"></button>
+      <p style="margin:8px 0 14px" id="killhelp"></p>
+      <p>When the mood drops, passengers vote on one of these. Try each one in the game before you go live.</p>
+      <div class="row" style="align-items:center"><label for="pace">Time between votes</label>
+        <select id="pace"><option value="gentle">Gentle, about 2 minutes</option><option value="normal">Normal, about 1 minute</option><option value="brutal">Brutal, about 30 seconds</option></select></div>
+      <table id="pranks"></table>
+    </details>
+    <details>
+      <summary>Testing</summary>
+      <p>The practice ride fakes a drive and a chat so you can place the overlay. It never touches the game.</p>
+      <div class="row"><button id="practice"></button></div>
+      <p style="margin-top:18px">These act like a viewer in chat. They wait 5 seconds, so you can switch back to the game first.</p>
+      <div class="row"><button id="fill">Seat 20 viewers</button><button class="quiet" id="empty20">Take them off</button></div>
+      <form class="row" id="say"><input type="text" id="line" placeholder="!board" aria-label="Test chat message"><button>Send as test viewer</button></form>
+    </details>
+    <details>
+      <summary>Repair or uninstall</summary>
+      <p>Close ETS2 first. Uninstalling takes the plugin and the mod out of the game. Your saves are not touched.</p>
+      <div class="row"><button class="quiet" id="repair">Install again</button><button class="quiet" id="uninstall">Uninstall</button><button class="quiet" id="quit">Close Backseat</button></div>
+    </details>
+  </div>
+</main>
+<div id="note" role="status" hidden></div>
+<script src="/web/shared.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+let S = null, noteTimer;
+function note(text) { $('note').textContent = text; $('note').hidden = false; clearTimeout(noteTimer); noteTimer = setTimeout(() => $('note').hidden = true, 4000); }
+const soon = f => { note('In 5 seconds. Switch to the game.'); setTimeout(f, 5000); };
+async function send(Action, Value = '', Name = '') {
+  try {
+    const r = await fetch('/do', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ Action, Value, Name }) });
+    if (!r.ok) note((await r.text()).trim());
+    return r.ok;
+  } catch { note('Backseat is not running. Start it again.'); }
+}
+
+$('join').onsubmit = e => { e.preventDefault(); send('channel', $('channel').value); };
+$('say').onsubmit = e => { e.preventDefault(); const text = $('line').value || '!board'; $('line').value = ''; soon(() => send('chat', text, 'TestViewer')); };
+$('fill').onclick = () => soon(() => send('fill', 'on'));
+$('empty20').onclick = () => soon(() => send('fill', 'off'));
+$('kill').onclick = () => send('pranks', S.config.pranks2 ? 'off' : 'on');
+$('practice').onclick = () => send('practice', S.practice ? 'off' : 'on');
+$('screams').onclick = () => send('screams', S.config.screamOn ? 'off' : 'on');
+$('tryscream').onclick = () => soon(() => send('tryscream'));
+$('overlayfile').onclick = () => send('showoverlay');
+$('install').onclick = $('repair').onclick = () => { send('install'); scrollTo(0, 0); };
+$('uninstall').onclick = async () => { if (confirm('Take Backseat out of ETS2?') && await send('uninstall')) note('Uninstalled'); };
+$('quit').onclick = () => send('quit');
+$('sufolder').onsubmit = e => { e.preventDefault(); send('gamefolder', $('folder').value); };
+
+const SETUP = {
+  nogame: ['Where is ETS2?', "It wasn't in your Steam libraries. In Steam, right-click ETS2, then Manage, Browse local files, and paste that folder's address here."],
+  nodlc: ['Coaches DLC needed', 'Backseat puts viewers in the coaches from the ETS2 Coaches DLC. Install the DLC in Steam, then start Backseat again.'],
+  new: ['Install Backseat', 'This adds the plugin and builds the passengers from your own game files. Close ETS2 first.', 'Install'],
+  old: ['Update needed', 'ETS2 or Backseat has a new version. Close ETS2, then update.', 'Update'],
+  busy: ['Installing', 'This takes about a minute.'],
+  ready: ['Installed. Three steps left in the game', 'Next time Backseat starts and closes by itself with ETS2.'],
+};
+function drawSetup(s) {
+  const u = s.setup, [title, text, button] = SETUP[u.state];
+  $('setup').hidden = u.state === 'ready' && (s.connected || s.practice);
+  $('sutitle').textContent = title;
+  $('sutext').textContent = text;
+  $('susteps').hidden = u.state !== 'ready';
+  $('sufolder').hidden = u.state !== 'nogame';
+  $('subar').hidden = u.state !== 'busy';
+  $('subar').firstElementChild.style.width = u.done * 100 + '%';
+  $('suerror').hidden = !u.error;
+  $('suerror').textContent = u.error;
+  $('subuttons').hidden = !button;
+  $('install').textContent = button || '';
+  $('obs').hidden = u.state !== 'ready' && u.state !== 'old';
+}
+$('pace').onchange = e => send('pace', e.target.value);
+
+const WHEN = { 1: 'Uneasy or worse', 2: 'Scared or worse', 3: 'Panicking' };
+function buildPranks(list) {
+  let level = 0;
+  for (const p of list) {
+    if (p.level !== level) { level = p.level; const c = $('pranks').insertRow().insertCell(); c.colSpan = 2; c.className = 'when'; c.textContent = WHEN[level]; }
+    const row = $('pranks').insertRow();
+    const label = document.createElement('label'), box = document.createElement('input');
+    box.type = 'checkbox'; box.id = 'p-' + p.id;
+    box.onchange = () => send('allow', box.checked ? 'on' : 'off', p.id);
+    label.append(box, p.name);
+    if (p.risky) { const r = document.createElement('span'); r.className = 'risk'; r.textContent = 'can cause a crash'; label.append(r); }
+    row.insertCell().append(label);
+    const b = document.createElement('button');
+    b.className = 'small'; b.textContent = 'Try it';
+    b.setAttribute('aria-label', 'Try: ' + p.name);
+    b.onclick = () => soon(() => send('try', '', p.id));
+    row.insertCell().append(b);
+  }
+}
+
+function state(el, kind, text) { el.className = 'state ' + kind; el.textContent = text; }
+let lastRiders = '';
+listen(s => {
+  if (!S) { buildPranks(s.pranks); $('channel').value = s.config.channel; }
+  S = s;
+  drawSetup(s);
+  $('kill').textContent = s.config.pranks2 ? 'Stop the pranks' : 'Let passengers prank me';
+  $('kill').className = s.config.pranks2 ? 'live' : 'main';
+  $('killhelp').textContent = s.config.pranks2 ? 'Passengers can mess with your controls when they feel unsafe.' : 'Passengers can ride and vote, but nothing touches your controls.';
+  if (s.practice) state($('game'), 'warn', 'Practice ride running');
+  else if (!s.connected) state($('game'), '', 'ETS2 is not running.');
+  else if (!s.bus) state($('game'), 'warn', 'Connected, but you are not in a coach. Boarding is closed.');
+  else state($('game'), 'good', 'Driving a coach' + (s.paused ? ', paused' : '') + (s.to ? ' to ' + s.to : '') + '. Boarding is open.');
+  const t = s.twitch;
+  if (t === 'connected') state($('tw'), 'good', 'Reading chat in ' + s.config.channel);
+  else if (t === 'off') state($('tw'), '', 'Enter your channel. No login needed.');
+  else if (t === 'connecting') state($('tw'), 'warn', 'Joining ' + s.config.channel + '. If this stays, check the spelling.');
+  else state($('tw'), 'warn', 'Connection dropped, trying again');
+  $('practice').textContent = s.practice ? 'End practice ride' : 'Start practice ride';
+  $('screams').textContent = s.config.screamOn ? 'Turn screams off' : 'Turn screams on';
+  if (document.activeElement !== $('pace')) $('pace').value = s.config.pace;
+  for (const p of s.pranks) $('p-' + p.id).checked = s.config.pranks[p.id];
+
+  $('aboard').textContent = `Passengers, ${s.riders.length - s.waiting} of ${s.seats} seats` + (s.waiting ? `, ${s.waiting} waiting` : '');
+  $('empty').hidden = s.riders.length > 0;
+  const key = s.riders.map(r => r.id + r.vote + r.km.toFixed(1) + r.seat).join();
+  if (key === lastRiders) return;
+  lastRiders = key;
+  $('list').replaceChildren(...s.riders.map(r => {
+    const tr = document.createElement('tr');
+    const a = tr.insertCell(), b = tr.insertCell(), c = tr.insertCell(), d = tr.insertCell();
+    const dot = document.createElement('span'); dot.className = 'dot'; dot.style.background = riderColor(r);
+    a.append(dot, r.name);
+    b.textContent = r.seat < 0 ? 'waiting' : r.vote > 0 ? 'satisfied' : r.vote < 0 ? 'not satisfied' : 'no rating';
+    c.className = 'num'; c.textContent = r.km.toFixed(1) + ' km';
+    const k = document.createElement('button'); k.className = 'small'; k.textContent = 'Kick off'; k.onclick = () => send('kick', r.id);
+    d.append(k);
+    return tr;
+  }));
+}, () => state($('game'), '', 'Backseat stopped. Start it again.'));
+</script>
+</html>

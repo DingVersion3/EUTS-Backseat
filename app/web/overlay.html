@@ -1,0 +1,251 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Backseat overlay</title>
+<link rel="stylesheet" href="/web/shared.css">
+<style>
+  body { width: 760px; height: 344px; overflow: hidden; background: transparent; }
+  #all { opacity: 0; transition: opacity .6s; }
+  #all.on { opacity: 1; }
+  #sign { display: block; width: 760px; height: 60px; border-radius: 6px 6px 0 0; }
+
+  /* the coach from above, front on the right */
+  #coach {
+    position: relative; height: 186px; margin-top: 4px;
+    background: var(--glass); border: 5px solid #e9eef7;
+    border-radius: 16px 46px 46px 16px;
+  }
+  #aisle { position: absolute; left: 14px; right: 74px; top: 80px; height: 16px; background: var(--floor); border-radius: 4px; }
+  #driver { position: absolute; right: 26px; top: 20px; width: 34px; height: 34px; border-radius: 8px; background: var(--floor); }
+  #driver::after { content: ""; position: absolute; left: 34px; top: 3px; width: 7px; height: 28px; border: 3px solid var(--rail); border-radius: 50%; }
+  #door { position: absolute; right: 34px; bottom: -5px; width: 58px; height: 5px; background: var(--rail); }
+  .seat {
+    position: absolute; width: 36px; height: 34px;
+    border-radius: 6px 11px 11px 6px;
+    background: var(--moquette); box-shadow: inset 7px 0 0 #1d3374;
+  }
+  .rider { position: absolute; left: 4px; top: 1px; width: 32px; height: 32px; }
+  .rider svg { display: block; width: 32px; height: 32px; transform: translate(calc(var(--lean-x, 0) * 1px), calc(var(--lean-y, 0) * 1px)); }
+  .rider.in { animation: sit .45s cubic-bezier(.3, 1.5, .5, 1); }
+  .rider.unsafe { animation: shake .22s infinite alternate; }
+  .tag {
+    position: absolute; z-index: 2;
+    max-width: 130px; padding: 0 7px 1px; border-radius: 4px; overflow: hidden; text-overflow: ellipsis;
+    background: #fff; color: #15233a; font: 700 15px/20px "Barlow Condensed", sans-serif; white-space: nowrap;
+  }
+  @keyframes sit { from { transform: scale(.2); } }
+  @keyframes shake { from { transform: translate(-1px, .6px) rotate(-3deg); } to { transform: translate(1px, -.6px) rotate(3deg); } }
+
+  #strip { height: 88px; margin-top: 6px; padding: 9px 16px; border-radius: 8px; background: var(--glass); font-family: "Barlow Condensed", sans-serif; }
+  #mood { display: grid; grid-template-columns: 1fr auto; row-gap: 5px; align-items: baseline; }
+  #mood b { font-size: 25px; line-height: 27px; font-weight: 700; }
+  #count { font-size: 20px; font-weight: 600; }
+  #track { grid-column: 1 / 3; height: 10px; border-radius: 5px; background: #0d1829; overflow: hidden; }
+  #fill { height: 100%; border-radius: 5px; transition: width .5s, background .5s; }
+  #help { grid-column: 1 / 3; font-size: 19px; line-height: 22px; font-weight: 600; color: var(--soft); }
+  #help i { font-style: normal; color: var(--text); font-weight: 700; }
+
+  #poll { position: relative; }
+  #poll p { display: flex; justify-content: space-between; font-size: 19px; line-height: 22px; font-weight: 700; }
+  #opts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 5px; }
+  .opt { position: relative; height: 41px; border-radius: 6px; background: #0d1829; overflow: hidden; display: flex; align-items: center; padding-right: 9px; font-size: 18px; font-weight: 600; line-height: 17px; }
+  .opt .bar { position: absolute; inset: 0 auto 0 0; background: var(--seat); transition: width .3s; }
+  .opt b { position: relative; width: 32px; align-self: stretch; margin-right: 9px; background: var(--rail); color: #15233a; font-size: 26px; line-height: 41px; text-align: center; flex: none; }
+  .opt span { position: relative; flex: 1; }
+  .opt em { position: relative; font-style: normal; font-weight: 700; font-size: 22px; margin-left: 6px; }
+  [hidden] { display: none !important; }
+  @media (prefers-reduced-motion: reduce) { .rider { animation: none !important; } }
+</style>
+
+<div id="all">
+  <canvas id="sign" width="1520" height="120"></canvas>
+  <div id="coach"><div id="aisle"></div><div id="driver"></div><div id="door"></div></div>
+  <div id="strip">
+    <div id="mood">
+      <b id="feel"></b><span id="count"></span>
+      <div id="track"><div id="fill"></div></div>
+      <div id="help"><i>!board</i> to ride, <i>!satisfied</i> or <i>!unsatisfied</i> to rate, <i>!scream</i> to scream</div>
+    </div>
+    <div id="poll" hidden><p><span id="ask"></span><span id="left"></span></p><div id="opts"></div></div>
+  </div>
+</div>
+
+<script src="/web/shared.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+
+// ---- LED destination sign: 5x7 dots, one byte per column, low bit at the top ----
+const FONT = { ' ':'0000000000', '!':'00005F0000', '%':'2313086462', "'":'0008070300', '(':'001C224100', ')':'0041221C00',
+  '+':'08083E0808', ',':'0080703000', '-':'0808080808', '.':'0000606000', '/':'2010080402', ':':'0000140000', '?':'0201590906', '_':'4040404040',
+  '0':'3E5149453E', '1':'00427F4000', '2':'7249494946', '3':'2141494D33', '4':'1814127F10', '5':'2745454539', '6':'3C4A494931', '7':'4121110907', '8':'3649494936', '9':'464949291E',
+  A:'7C1211127C', B:'7F49494936', C:'3E41414122', D:'7F4141413E', E:'7F49494941', F:'7F09090901', G:'3E41415173', H:'7F0808087F', I:'00417F4100', J:'2040413F01', K:'7F08142241', L:'7F40404040', M:'7F021C027F',
+  N:'7F0408107F', O:'3E4141413E', P:'7F09090906', Q:'3E4151215E', R:'7F09192946', S:'2649494932', T:'03017F0103', U:'3F4040403F', V:'1F2040201F', W:'3F4038403F', X:'6314081463', Y:'0304780403', Z:'6159494D43' };
+const PLAIN = { 'Ø':'O', 'Æ':'AE', 'Œ':'OE', 'ß':'SS', 'Ł':'L', 'Đ':'D', 'Þ':'TH' };
+const PITCH = 10, COLS = 152, ROWS = 12;
+
+function columns(text) {
+  text = text.toUpperCase().replace(/[ØÆŒßŁĐÞ]/g, c => PLAIN[c]).normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  const cols = [];
+  for (const ch of text) {
+    const hex = FONT[ch];
+    if (!hex) continue;
+    for (let i = 0; i < 10; i += 2) cols.push(parseInt(hex.slice(i, i + 2), 16));
+    cols.push(0);
+  }
+  return cols;
+}
+
+const led = $('sign').getContext('2d');
+let shown = null, cols = [], since = 0, lastDraw = '';
+function drawSign(text, t) {
+  if (text !== shown) { shown = text; cols = columns(text); since = t; }
+  let x = Math.floor((COLS - cols.length) / 2);
+  if (cols.length > COLS - 4) x = 4 - Math.floor(Math.max(0, t - since - 900) / 28) % (cols.length + 30);
+  const key = text + x;
+  if (key === lastDraw) return;
+  lastDraw = key;
+  led.fillStyle = '#17120a';
+  led.fillRect(0, 0, 1520, 120);
+  for (let c = 0; c < COLS; c++) for (let r = 0; r < ROWS; r++) {
+    const on = r >= 3 && r < 11 && (cols[c - x] >> (r - 3)) & 1;
+    led.fillStyle = on ? '#ffae1a' : '#2c2210';
+    led.beginPath();
+    led.arc(c * PITCH + 5, r * PITCH + 5, on ? 4.4 : 3, 0, 7);
+    led.fill();
+  }
+}
+
+// ---- seats ----
+const seats = [];
+for (let i = 0; i < 48; i++) {
+  const s = document.createElement('div');
+  const row = i % 4;
+  s.className = 'seat' + (row < 2 ? ' top' : '');
+  s.style.left = 602 - Math.floor(i / 4) * 53 + 'px';  // seat 0 is up front
+  s.style.top = [5, 42, 100, 137][row] + 'px';
+  $('coach').append(s);
+  seats.push({ el: s, id: null });
+}
+
+function face(color, vote, scream) {
+  const n = parseInt(color.slice(1), 16);
+  const light = (n >> 16) * .3 + (n >> 8 & 255) * .59 + (n & 255) * .11 > 95;
+  const ink = light ? '#15233a' : '#ffffff';
+  if (scream) return `<svg viewBox="0 0 32 32"><circle cx="16" cy="16" r="14.5" fill="${color}" stroke="#15233a" stroke-width="2"/><path d="M7 9l6 3-6 3M25 9l-6 3 6 3" fill="none" stroke="${ink}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><ellipse cx="16" cy="22.5" rx="6" ry="6" fill="${ink}"/><ellipse cx="16" cy="25.5" rx="3.4" ry="2.4" fill="#ff6f5e"/></svg>`;
+  const eyes = vote < 0
+    ? `<circle cx="11" cy="13" r="3.6" fill="#fff"/><circle cx="21" cy="13" r="3.6" fill="#fff"/><circle cx="11" cy="13" r="1.5" fill="#15233a"/><circle cx="21" cy="13" r="1.5" fill="#15233a"/>`
+    : `<circle cx="11" cy="13" r="2" fill="${ink}"/><circle cx="21" cy="13" r="2" fill="${ink}"/>`;
+  const mouth = vote < 0 ? `<ellipse cx="16" cy="22.5" rx="4" ry="3.6" fill="${ink}"/>`
+    : vote > 0 ? `<path d="M10 19.5q6 6.5 12 0" fill="none" stroke="${ink}" stroke-width="2.4" stroke-linecap="round"/>`
+    : `<path d="M12 21.5h8" stroke="${ink}" stroke-width="2.4" stroke-linecap="round"/>`;
+  return `<svg viewBox="0 0 32 32"><circle cx="16" cy="16" r="14.5" fill="${color}" stroke="#15233a" stroke-width="2"/>${eyes}${mouth}</svg>`;
+}
+
+function drawRiders(riders) {
+  const at = {};
+  for (const r of riders) if (r.seat >= 0) at[r.seat] = r;
+  seats.forEach((s, i) => {
+    const r = at[i];
+    if (!r) { if (s.id) { s.el.replaceChildren(); s.id = null; } return; }
+    if (s.id !== r.id) {
+      s.id = r.id; s.vote = null;
+      s.box = document.createElement('div');
+      s.el.replaceChildren(s.box);
+      s.box.className = 'rider in';
+    }
+    const mood = r.scream ? 'scream' : r.vote;
+    if (s.vote !== mood) {
+      if (s.vote !== null) s.box.className = 'rider' + (r.scream ? ' unsafe' : '');
+      else if (r.scream) s.box.classList.add('unsafe');
+      s.vote = mood;
+      s.box.innerHTML = face(riderColor(r), r.vote, r.scream);  // color is checked, no chat text in here
+    }
+  });
+}
+
+// Names of whoever spoke last, newest first, skipping any that would overlap.
+const tags = [0, 1, 2, 3, 4, 5].map(() => {
+  const d = document.createElement('div');
+  d.className = 'tag';
+  d.hidden = true;
+  $('coach').append(d);
+  return d;
+});
+function drawTags(riders) {
+  const placed = [];
+  const recent = riders.filter(r => r.seat >= 0 && r.ago < 5).sort((a, b) => a.ago - b.ago);
+  for (const r of recent) {
+    if (placed.length === tags.length) break;
+    const el = tags[placed.length], seat = seats[r.seat].el;
+    el.textContent = r.name;
+    el.hidden = false;
+    const w = el.offsetWidth, h = 21;
+    const x = Math.max(4, Math.min(746 - w, seat.offsetLeft + 20 - w / 2));
+    const y = r.seat % 4 < 2 ? seat.offsetTop + 32 : seat.offsetTop - 20;
+    if (placed.some(p => x < p.x + p.w + 3 && p.x < x + w + 3 && y < p.y + h && p.y < y + h)) continue;
+    el.style.left = x + 'px';
+    el.style.top = y + 'px';
+    placed.push({ x, y, w });
+  }
+  for (let i = placed.length; i < tags.length; i++) tags[i].hidden = true;
+}
+
+// ---- state ----
+let now = null, lx = 0, ly = 0;
+listen(s => {
+  now = s;
+  $('all').classList.toggle('on', s.bus);
+  if (!s.bus) return;
+  drawRiders(s.riders);
+  drawTags(s.riders);
+
+  const rated = s.safe + s.unsafe, pct = rated ? Math.round(s.safe / rated * 100) : 0;
+  const color = !rated ? '#b4c3de' : pct >= 70 ? '#63d8b4' : pct >= 40 ? '#ffd23f' : '#ff6f5e';
+  $('feel').textContent = rated ? pct + '% satisfied' : 'No ratings yet';
+  $('feel').style.color = color;
+  $('fill').style.width = rated ? Math.max(2, pct) + '%' : '0';
+  $('fill').style.background = color;
+  $('count').textContent = `${s.riders.length - s.waiting} aboard` + (rated ? `, ${s.safe} satisfied, ${s.unsafe} not` : '') + (s.waiting ? `, ${s.waiting} waiting` : '');
+
+  const busy = s.poll || s.pending;
+  $('mood').hidden = !!busy;
+  $('poll').hidden = !busy;
+  if (s.poll) {
+    $('ask').textContent = 'Passengers, type a number in chat';
+    $('left').textContent = Math.max(0, Math.ceil(s.poll.left)) + 's';
+    const max = Math.max(1, ...s.poll.options.map(o => o.votes));
+    if ($('opts').children.length !== s.poll.options.length || $('opts').dataset.k !== s.poll.options.map(o => o.name).join()) {
+      $('opts').dataset.k = s.poll.options.map(o => o.name).join();
+      $('opts').replaceChildren(...s.poll.options.map((o, i) => {
+        const d = document.createElement('div');
+        d.className = 'opt';
+        d.innerHTML = '<div class="bar"></div><b></b><span></span><em></em>';
+        d.children[1].textContent = i + 1;
+        d.children[2].textContent = o.name;
+        return d;
+      }));
+    }
+    s.poll.options.forEach((o, i) => {
+      $('opts').children[i].children[0].style.width = o.votes / max * 100 + '%';
+      $('opts').children[i].children[3].textContent = o.votes;
+    });
+  } else if (s.pending) {
+    $('ask').textContent = 'The passengers have decided: ' + s.pending.toLowerCase();
+    $('left').textContent = '';
+  }
+}, () => $('all').classList.remove('on'));
+
+function frame(t) {
+  if (now && now.bus) {
+    // heads lean with the real g-forces
+    lx += (Math.max(-7, Math.min(7, now.az * 1.7)) - lx) * .12;
+    ly += (Math.max(-6, Math.min(6, -now.ax * 1.7)) - ly) * .12;
+    $('coach').style.setProperty('--lean-x', now.paused ? 0 : lx.toFixed(1));
+    $('coach').style.setProperty('--lean-y', now.paused ? 0 : ly.toFixed(1));
+    drawSign(now.sign || (now.poll ? 'Vote now' : now.to || 'Private hire'), t);
+  }
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>
+</html>
